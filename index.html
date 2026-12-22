@@ -1,13 +1,104 @@
-<!doctype html><html lang=zh-CN><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><title>Cloudflare 优选 IP 测速</title><style>body{font-family:system-ui,-apple-system,'PingFang SC','Microsoft YaHei',sans-serif;max-width:960px;margin:auto;padding:20px;background:#0f172a;color:#e2e8f0}h1{color:#f97316}button{background:#f97316;color:#fff;border:0;padding:10px 18px;border-radius:8px;cursor:pointer;font-size:16px;margin:4px}button:disabled{opacity:.5}textarea,select{width:100%;padding:10px;border-radius:8px;border:1px solid #334155;background:#1e293b;color:#e2e8f0;box-sizing:border-box}table{width:100%;border-collapse:collapse;margin-top:16px}td,th{padding:8px;border-bottom:1px solid #334155;text-align:left}.card{background:#1e293b;padding:16px;border-radius:12px;margin:14px 0;line-height:1.7}code{color:#fdba74}.ok{color:#4ade80}</style></head><body><h1>⚡ Cloudflare 优选 IP 测速</h1><p>在你自己的浏览器里测延迟（关代理/直连测才准）。点开始，等待测完，按平均延迟从低到高排序，选前几名填进节点。</p><div class=card><label>端口（填节点时用）</label><select id=port><option>443</option><option>8443</option><option>2053</option><option>2083</option><option>2087</option><option>2096</option></select><p>自定义 IP（可选，一行一个；留空用内置候选池）</p><textarea id=custom rows=4 placeholder='104.16.123.96'></textarea><p><button id=start>▶ 开始测速</button><button id=regen>🎲 换一批候选 IP</button><button id=copy>📋 复制前 10 名</button><button id=copyfmt>📋 复制 IP:端口#优选 格式</button></p><p id=status>就绪</p></div><table><thead><tr><th>#</th><th>IP</th><th>平均延迟</th><th>最低</th><th>成功</th><th>操作</th></tr></thead><tbody id=rows></tbody></table><div class=card><h3>怎么填进 cfnew 节点面板</h3><ol><li>测完复制延迟最低的 IP（多测 2 次选稳定的）。</li><li>在 cfnew 面板把节点<b>地址/优选IP</b>换成这个 IP，端口填上面选的（一般 443）。</li><li><b>Host / SNI / 伪装域名保持原节点域名不变</b>，不要改成 IP；UUID、路径、TLS 等其它项不动。</li><li>保存后在客户端测延迟/打开网页验证，不行就换第 2、3 名。</li></ol><p>说明：浏览器无法直接测真实下载速度与丢包，本页用 fetch 请求 IP 的响应时间估算延迟排序；最终以客户端实测为准。候选来自 Cloudflare 常见 anycast 网段。</p></div><script>
-const PRE=['104.16.123.96','104.17.96.52','104.18.32.7','104.19.48.20','104.20.16.9','104.21.64.31','104.22.80.15','104.24.96.8','104.25.112.6','104.26.128.4','104.27.144.10','104.31.160.12','172.64.32.5','172.65.48.9','172.66.64.13','172.67.80.17','172.68.96.21','172.69.112.25','172.70.128.29','172.71.144.33','162.159.32.6','162.159.64.10','162.159.96.14','162.159.128.18','162.159.160.22','162.159.192.26','188.114.96.5','188.114.97.5','188.114.98.5','188.114.99.5','190.93.244.5','190.93.245.5','190.93.246.5','190.93.247.5','197.234.240.5','197.234.241.5','198.41.208.5','198.41.209.5','198.41.210.5','198.41.211.5','173.245.48.5','173.245.49.5','103.21.244.5','103.22.200.5','103.31.4.5','141.101.112.5','141.101.113.5','141.101.114.5','141.101.115.5','108.162.192.5','108.162.193.5','108.162.194.5','108.162.195.5'];
-const SEG=['104.16','104.17','104.18','104.19','104.20','104.21','104.22','104.23','104.24','104.25','104.26','104.27','104.28','104.29','104.30','104.31','172.64','172.65','172.66','172.67','172.68','172.69','172.70','172.71','162.159','188.114','141.101','108.162'];
-let results=[];
-function candidates(){const c=document.getElementById('custom').value.match(/\d+\.\d+\.\d+\.\d+/g);if(c&&c.length)return[...new Set(c)];const s=new Set(PRE);while(s.size<90){const p=SEG[Math.floor(Math.random()*SEG.length)];s.add(p+'.'+Math.floor(Math.random()*256)+'.'+(1+Math.floor(Math.random()*254)))}return[...s]}
-async function ping(ip){const port=document.getElementById('port').value;const url='https://'+ip+(port=='443'?'':':'+port)+'/cdn-cgi/trace?t='+Date.now()+Math.random();const t0=performance.now();try{const ctl=new AbortController();setTimeout(()=>ctl.abort(),2500);await fetch(url,{mode:'no-cors',cache:'no-store',signal:ctl.signal});return performance.now()-t0}catch(e){const d=performance.now()-t0;return d<2400?d:null}}
-async function test(ip){let ts=[];for(let i=0;i<3;i++){const d=await ping(ip);if(d)ts.push(d)}return{ip,avg:ts.length?ts.reduce((a,b)=>a+b,0)/ts.length:99999,min:ts.length?Math.min(...ts):0,ok:ts.length}}
-function render(){const tb=document.getElementById('rows');tb.innerHTML=results.slice(0,50).map((r,i)=>'<tr><td>'+(i+1)+'</td><td><code>'+r.ip+'</code></td><td class=ok>'+(r.ok?Math.round(r.avg)+' ms':'超时')+'</td><td>'+(r.ok?Math.round(r.min)+' ms':'-')+'</td><td>'+r.ok+'/3</td><td><button onclick="navigator.clipboard.writeText(\''+r.ip+'\');this.textContent=\'已复制\'">复制</button></td></tr>').join('')}
-async function run(){const btn=document.getElementById('start');btn.disabled=true;results=[];render();const list=candidates();let done=0;const q=[...list];async function worker(){while(q.length){const ip=q.shift();results.push(await test(ip));results.sort((a,b)=>a.avg-b.avg);done++;document.getElementById('status').textContent='测速中 '+done+'/'+list.length+'，当前最快：'+(results[0]&&results[0].ok?results[0].ip+' '+Math.round(results[0].avg)+'ms':'-');render()}}await Promise.all(Array.from({length:12},worker));document.getElementById('status').textContent='✅ 完成 '+list.length+' 个，前 10 名已可复制。建议再测一次选稳定的。';btn.disabled=false}
-document.getElementById('start').onclick=run;document.getElementById('regen').onclick=()=>{document.getElementById('custom').value='';run()};
-document.getElementById('copy').onclick=async e=>{await navigator.clipboard.writeText(results.filter(r=>r.ok).slice(0,10).map(r=>r.ip).join('\n'));e.target.textContent='✅ 已复制'};
-document.getElementById('copyfmt').onclick=async e=>{const p=document.getElementById('port').value;await navigator.clipboard.writeText(results.filter(r=>r.ok).slice(0,10).map((r,i)=>r.ip+':'+p+'#优选'+(i+1)+'-'+Math.round(r.avg)+'ms').join('\n'));e.target.textContent='✅ 已复制'};
-</script></body></html>
+<!doctype html>
+<html lang="zh-CN" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CF 优选 IP 测速</title>
+<style>
+:root{--bg:#0b1220;--card:rgba(21,31,51,.55);--card2:rgba(255,255,255,.07);--text:#eef4ff;--muted:#a9bcd8;--line:rgba(255,255,255,.16);--pri:#f6821f;--ok:#22c55e;--warn:#eab308;--bad:#ef4444;--shadow:0 18px 44px rgba(0,0,0,.32)}
+html[data-theme=light]{--bg:#eef3fb;--card:rgba(255,255,255,.58);--card2:rgba(255,255,255,.55);--text:#16233a;--muted:#546a88;--line:rgba(255,255,255,.75);--shadow:0 18px 44px rgba(80,110,160,.18)}
+*{box-sizing:border-box}body{margin:0;font-family:system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;background:linear-gradient(160deg,#0b1220,#14264a 55%,#2a1a3e);color:var(--text);min-height:100vh}
+html[data-theme=light] body{background:linear-gradient(160deg,#dbeafe,#fef3c7 55%,#fce7f3)}
+body::before,body::after{content:"";position:fixed;border-radius:50%;filter:blur(75px);z-index:-1;pointer-events:none;animation:float 10s ease-in-out infinite alternate}
+body::before{width:540px;height:540px;background:rgba(246,130,31,.5);top:-180px;left:-140px}
+body::after{width:480px;height:480px;background:rgba(59,130,246,.5);bottom:-180px;right:-120px;animation-delay:-5s}
+@keyframes float{from{transform:translate(0,0) scale(1)}to{transform:translate(70px,45px) scale(1.14)}}
+@keyframes rise{from{opacity:0;transform:translateY(26px) scale(.985)}to{opacity:1;transform:none}}
+@keyframes fadeSlide{from{opacity:0;transform:translateX(-16px)}to{opacity:1;transform:none}}
+@keyframes shimmer{from{background-position:0 0}to{background-position:200% 0}}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.025)}}
+.wrap{max-width:960px;margin:auto;padding:18px 14px 48px}
+.wrap>*{animation:rise .7s cubic-bezier(.22,1,.36,1) both}
+.wrap>*:nth-child(2){animation-delay:.07s}.wrap>*:nth-child(3){animation-delay:.14s}.wrap>*:nth-child(4){animation-delay:.21s}.wrap>*:nth-child(5){animation-delay:.28s}.wrap>*:nth-child(6){animation-delay:.35s}.wrap>*:nth-child(7){animation-delay:.42s}.wrap>*:nth-child(8){animation-delay:.49s}
+.hero{background:linear-gradient(135deg,rgba(246,130,31,.82),rgba(232,93,4,.72) 45%,rgba(29,78,216,.78));backdrop-filter:blur(18px) saturate(160%);-webkit-backdrop-filter:blur(18px) saturate(160%);border:1px solid rgba(255,255,255,.35);color:#fff;border-radius:24px;padding:28px 22px;box-shadow:var(--shadow)}
+.hero h1{margin:0 0 8px;font-size:32px}.hero p{margin:0;opacity:.94;line-height:1.6}
+.card{background:var(--card);backdrop-filter:blur(20px) saturate(165%);-webkit-backdrop-filter:blur(20px) saturate(165%);border:1px solid var(--line);border-radius:20px;padding:18px;margin-top:14px;box-shadow:var(--shadow)}
+.card h2{margin:0 0 12px;font-size:19px}
+.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center;margin-top:12px}
+button,select,textarea{font:inherit}button{border:1px solid var(--line);background:var(--card2);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);color:var(--text);padding:11px 15px;border-radius:13px;cursor:pointer;font-weight:600;transition:transform .22s cubic-bezier(.34,1.8,.64,1),box-shadow .22s,background .22s}button:hover{transform:translateY(-2px);box-shadow:0 8px 20px rgba(0,0,0,.18)}button:active{transform:scale(.94)}button:disabled{opacity:.45;cursor:not-allowed;transform:none}
+.primary{background:linear-gradient(135deg,var(--pri),#ff9a3d);color:#fff;border:0;font-size:17px;padding:14px 24px;flex:1;min-width:180px;box-shadow:0 10px 26px rgba(246,130,31,.4)}.primary:disabled{opacity:.88;animation:pulse 1s ease-in-out infinite}
+.theme{float:right;background:rgba(255,255,255,.2);color:#fff;border-color:rgba(255,255,255,.45)}
+select,textarea{background:var(--card2);color:var(--text);border:1px solid var(--line);border-radius:12px;padding:11px}textarea{width:100%;min-height:80px;resize:vertical}
+.muted{color:var(--muted);font-size:14px;line-height:1.65}
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-top:12px}.stat{background:var(--card2);border:1px solid var(--line);border-radius:15px;padding:12px;text-align:center}.stat b{font-size:20px;display:block;margin-top:2px}
+.progress{height:13px;background:var(--card2);border:1px solid var(--line);border-radius:99px;overflow:hidden;margin-top:14px}.bar{height:100%;width:0;border-radius:99px;background:linear-gradient(90deg,var(--pri),#fbbf24,var(--ok),var(--pri));background-size:200% 100%;animation:shimmer 1.4s linear infinite;transition:width .45s cubic-bezier(.22,1,.36,1)}
+.result{display:flex;align-items:center;gap:12px;background:var(--card2);border:1px solid var(--line);border-left:6px solid var(--bad);border-radius:15px;padding:12px;margin-top:10px;animation:fadeSlide .5s cubic-bezier(.22,1,.36,1) both}.result.g{border-left-color:var(--ok)}.result.y{border-left-color:var(--warn)}
+.rank{font-size:19px;font-weight:800;width:40px;text-align:center;flex:none}.ip{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:17px;font-weight:700;word-break:break-all}.grow{flex:1;min-width:0}
+.badge{padding:5px 10px;border-radius:99px;font-weight:800;white-space:nowrap;font-size:14px}.badge.g{background:rgba(34,197,94,.18);color:#22c55e}.badge.y{background:rgba(234,179,8,.2);color:#d97706}.badge.r{background:rgba(239,68,68,.18);color:#ef4444}
+.hist{display:flex;gap:10px;align-items:center;flex-wrap:wrap;background:var(--card2);border:1px solid var(--line);border-radius:15px;padding:12px;margin-top:10px;animation:fadeSlide .5s cubic-bezier(.22,1,.36,1) both}
+details summary{cursor:pointer;font-weight:700}ol{line-height:1.9;color:var(--muted)}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%) translateY(90px) scale(.92);background:rgba(17,24,39,.82);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);border:1px solid rgba(255,255,255,.25);color:#fff;padding:12px 20px;border-radius:99px;transition:transform .45s cubic-bezier(.34,1.56,.64,1);z-index:9;box-shadow:0 12px 32px rgba(0,0,0,.35);max-width:92vw;text-align:center}#toast.show{transform:translateX(-50%) scale(1)}
+@media(max-width:640px){.stats{grid-template-columns:repeat(2,1fr)}.hero h1{font-size:26px}.row button{flex:1}.result{gap:8px;padding:10px}.ip{font-size:15px}.rank{width:30px}.badge{font-size:12px;padding:4px 7px}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header class="hero"><button class="theme" id="theme">☀️ 浅色</button><h1>⚡ CF 优选 IP 测速</h1><p>一键测出当前网络下延迟最低的 Cloudflare IP，复制即可使用。</p></header>
+<section class="card"><h2>🌐 当前网络出口</h2><div id="exit" class="muted">正在检测…</div><p class="muted">⚠️ 测速前请关闭代理 / VPN / WARP，直连测速；开着代理测到的是代理出口的延迟，不代表你本地网络。</p><button id="refreshExit">刷新出口信息</button></section>
+<section class="card"><h2>🚀 开始测速</h2>
+<div class="row" style="margin-top:0"><label>端口 <select id="port"><option>443</option><option>8443</option><option>2053</option><option>2083</option><option>2087</option><option>2096</option></select></label><label>数量 <select id="count"><option>60</option><option selected>90</option><option>120</option></select></label><span class="muted" id="candInfo"></span></div>
+<div class="row"><button class="primary" id="start">▶ 一键测速</button><button id="regen">🔀 换一批候选 IP</button><button id="stop" disabled>⏹ 停止</button></div>
+<div class="progress"><div class="bar" id="bar"></div></div>
+<div class="muted" id="status" style="margin-top:8px">准备就绪</div>
+<div class="stats"><div class="stat">已测<b id="sDone">0</b></div><div class="stat">总数<b id="sTotal">0</b></div><div class="stat">成功<b id="sOk">0</b></div><div class="stat">当前最快<b id="sFast">-</b></div></div>
+</section>
+<section class="card"><h2>📋 自定义 IP 测速</h2><p class="muted">粘贴 IP（每行一个，或空格、逗号分隔；带端口和备注也能自动提取）。填写后点「一键测速」会优先测这些。</p><textarea id="custom" placeholder="104.16.123.96&#10;172.64.32.5:443#优选"></textarea><div class="row"><button id="clearCustom">清空自定义</button></div></section>
+<section class="card"><h2>🏆 测速结果</h2><div class="row" style="margin-top:0"><button id="copyFast">📋 复制最快 IP</button><button id="copy10">📋 复制前 10 名</button><button id="copyFmt">📋 复制 IP:端口#优选</button><button id="export">⬇ 导出结果 TXT</button></div><div id="rows"><p class="muted">还没有结果，点上方「一键测速」开始。延迟颜色：🟢 &lt;120ms 优秀　🟡 &lt;250ms 良好　🔴 ≥250ms 较慢</p></div></section>
+<section class="card"><div class="row" style="margin-top:0;justify-content:space-between"><h2 style="margin:0">🕘 测速历史（本地保存）</h2><button id="clearHist">清空历史</button></div><div id="hist"></div></section>
+<section class="card"><details><summary>📖 使用说明</summary><ol><li>关闭代理 / VPN 后打开本页，确认上方出口是你本地网络。</li><li>选端口（一般 443），点「一键测速」，等进度条走完。</li><li>点「复制最快 IP」或「复制 IP:端口#优选」，填到你的客户端里。</li><li>结果不理想就点「换一批候选 IP」再测；也可以粘贴自己的 IP 测。</li><li>不同时间、不同网络最快 IP 会变，建议用前现测。</li></ol></details></section>
+<footer class="muted" style="text-align:center;margin-top:18px">单文件网页 · 历史仅保存在本机浏览器</footer>
+</div>
+<div id="toast"></div>
+<script>
+const $=id=>document.getElementById(id);
+const PRE=['104.16.123.96','104.17.96.52','104.18.32.7','104.19.48.20','104.20.16.9','104.21.64.31','104.22.80.15','104.24.96.8','104.25.112.6','104.26.128.4','104.27.144.10','104.28.160.12','104.30.16.5','104.31.32.9','172.64.32.5','172.64.48.7','172.64.64.11','172.64.80.13','172.64.96.17','172.64.112.19','172.64.128.23','172.64.144.29','172.64.160.31','172.64.176.37','172.64.192.41','172.64.208.43','172.65.16.3','172.65.32.6','172.65.48.10','172.65.64.14','172.66.16.8','172.66.32.12','172.66.48.16','172.66.64.20','172.67.16.4','172.67.32.9','172.67.48.15','172.67.64.21','172.68.16.6','172.68.32.11','172.68.48.18','172.68.64.24','162.159.16.5','162.159.32.9','162.159.48.13','162.159.64.17','162.159.80.21','162.159.96.25'];
+const SEG=['104.16','104.17','104.18','104.19','104.20','104.21','104.22','104.23','104.24','104.25','104.26','104.27','104.28','104.29','104.30','104.31','172.64','172.65','172.66','172.67','172.68','172.69','162.159'];
+let results=[],current=[],running=false,stopped=false,total=0,done=0,hist=[];
+try{hist=JSON.parse(localStorage.getItem('cfip_history')||'[]')}catch(e){hist=[]}
+function setTheme(t){document.documentElement.dataset.theme=t;try{localStorage.setItem('cfip_theme',t)}catch(e){}$('theme').textContent=t==='dark'?'☀️ 浅色':'🌙 深色'}
+setTheme(localStorage.getItem('cfip_theme')||(matchMedia('(prefers-color-scheme: light)').matches?'light':'dark'));
+$('theme').onclick=()=>setTheme(document.documentElement.dataset.theme==='dark'?'light':'dark');
+let toastTimer;function toast(m){const t=$('toast');t.textContent=m;t.classList.add('show');clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2200)}
+async function copyText(t,msg){if(!t){toast('暂无可复制的结果，先测速');return}try{await navigator.clipboard.writeText(t)}catch(e){const a=document.createElement('textarea');a.value=t;document.body.appendChild(a);a.select();document.execCommand('copy');a.remove()}toast(msg||'✅ 已复制')}
+const rnd=n=>Math.floor(Math.random()*n);
+function gen(){const n=+$('count').value;const s=new Set(PRE);while(s.size<n)s.add(SEG[rnd(SEG.length)]+'.'+rnd(256)+'.'+rnd(256));current=[...s].slice(0,n);$('candInfo').textContent='候选 '+current.length+' 个';return current}
+function candidates(){const m=$('custom').value.match(/\d+\.\d+\.\d+\.\d+/g);if(m){const v=[...new Set(m)].filter(ip=>ip.split('.').every(x=>+x<=255));if(v.length)return v}return current.length?current:gen()}
+async function ping(ip){const p=$('port').value;const url='https://'+ip+(p==='443'?'':':'+p)+'/cdn-cgi/trace?t='+Date.now()+Math.random();const c=new AbortController();const timer=setTimeout(()=>c.abort(),2200);const t0=performance.now();try{await fetch(url,{mode:'no-cors',cache:'no-store',signal:c.signal})}catch(e){}clearTimeout(timer);const d=Math.round(performance.now()-t0);return d<2100?d:null}
+async function test(ip){const ts=[];for(let i=0;i<2&&!stopped;i++){const d=await ping(ip);if(d)ts.push(d)}return{ip:ip,ok:ts.length>0,avg:ts.length?Math.round(ts.reduce((a,b)=>a+b,0)/ts.length):99999,min:ts.length?Math.min.apply(null,ts):0}}
+const sorted=()=>results.filter(r=>r.ok).sort((a,b)=>a.avg-b.avg);
+const cls=r=>!r.ok?'r':r.avg<120?'g':r.avg<250?'y':'r';
+const label=r=>!r.ok?'超时':r.avg<120?'优秀':r.avg<250?'良好':'较慢';
+function render(){const ok=sorted();$('sDone').textContent=done;$('sTotal').textContent=total;$('sOk').textContent=ok.length;$('sFast').textContent=ok.length?ok[0].avg+' ms':'-';$('bar').style.width=(total?Math.round(done/total*100):0)+'%';if(!results.length)return;const medals=['🥇','🥈','🥉'];const list=ok.concat(results.filter(r=>!r.ok)).slice(0,50);$('rows').innerHTML=list.map((r,i)=>'<div class="result '+cls(r)+'" style="animation-delay:'+Math.min(i*35,520)+'ms"><div class="rank">'+(medals[i]||(i+1))+'</div><div class="grow"><div class="ip">'+r.ip+'</div><div class="muted">'+(r.ok?'最低 '+r.min+' ms · 端口 '+$('port').value:'连接超时')+'</div></div><span class="badge '+cls(r)+'">'+(r.ok?r.avg+' ms · '+label(r):'超时')+'</span><button data-copy="'+r.ip+'">复制</button></div>').join('')}
+$('rows').onclick=e=>{if(e.target.dataset&&e.target.dataset.copy)copyText(e.target.dataset.copy,'✅ 已复制 '+e.target.dataset.copy)};
+async function run(){if(running)return;const list=candidates();running=true;stopped=false;results=[];done=0;total=list.length;$('start').disabled=true;$('start').textContent='⏳ 测速中…';$('stop').disabled=false;$('rows').innerHTML='<p class="muted">测速中，结果会实时排序…</p>';render();const q=list.slice();async function worker(){while(q.length&&!stopped){const ip=q.shift();results.push(await test(ip));done++;$('status').textContent='测速中 '+done+' / '+total+'（'+Math.round(done/total*100)+'%）';render()}}await Promise.all(Array.from({length:16},worker));running=false;$('start').disabled=false;$('start').textContent='▶ 一键测速';$('stop').disabled=true;render();const ok=sorted();$('status').textContent=(stopped?'已停止':'✅ 测速完成')+'：成功 '+ok.length+' / '+total+(ok.length?'，最快 '+ok[0].ip+'（'+ok[0].avg+' ms）':'，没有可用 IP，换一批或检查代理再试');if(ok.length&&!stopped){saveHist(ok);toast('🏆 最快 '+ok[0].ip+' · '+ok[0].avg+' ms')}}
+$('start').onclick=run;
+$('stop').onclick=()=>{stopped=true;$('status').textContent='正在停止…'};
+$('regen').onclick=()=>{if(running)return;$('custom').value='';gen();results=[];done=0;total=0;$('bar').style.width='0';$('rows').innerHTML='<p class="muted">已换一批候选 IP，点「一键测速」开始。</p>';$('status').textContent='已换一批候选 IP（'+current.length+' 个）';render();toast('🔀 已换一批候选 IP')};
+$('count').onchange=()=>{if(!$('custom').value.trim())gen()};
+$('clearCustom').onclick=()=>{$('custom').value='';toast('已清空自定义 IP')};
+$('copyFast').onclick=()=>{const ok=sorted();copyText(ok.length?ok[0].ip:'','✅ 已复制最快 IP '+(ok.length?ok[0].ip:''))};
+$('copy10').onclick=()=>copyText(sorted().slice(0,10).map(r=>r.ip).join('\n'),'✅ 已复制前 10 名 IP');
+const fmt=(r,i)=>r.ip+':'+$('port').value+'#优选'+(i+1)+'-'+r.avg+'ms';
+$('copyFmt').onclick=()=>copyText(sorted().slice(0,10).map(fmt).join('\n'),'✅ 已复制 IP:端口#优选 格式（前 10 名）');
+$('export').onclick=()=>{const ok=sorted();if(!ok.length){toast('暂无结果，先测速');return}const lines=['CF 优选 IP 测速结果','时间：'+new Date().toLocaleString('zh-CN'),'端口：'+$('port').value,''];ok.slice(0,50).forEach((r,i)=>lines.push((i+1)+'. '+fmt(r,i)+' 最低'+r.min+'ms'));const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}));a.download='cfip-results.txt';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);toast('⬇ 已导出 cfip-results.txt')};
+function saveHist(ok){hist.unshift({t:new Date().toLocaleString('zh-CN'),port:$('port').value,fast:ok[0].ip,ms:ok[0].avg,top:ok.slice(0,10).map(fmt)});hist=hist.slice(0,20);try{localStorage.setItem('cfip_history',JSON.stringify(hist))}catch(e){}renderHist()}
+function renderHist(){$('hist').innerHTML=hist.length?hist.map((h,i)=>'<div class="hist" style="animation-delay:'+(i*60)+'ms"><div class="grow"><b>'+h.fast+'</b> <span class="muted">'+h.ms+' ms · 端口 '+h.port+'<br>'+h.t+'</span></div><button data-hist="'+i+'">复制前10格式</button></div>').join(''):'<p class="muted">暂无历史，测速完成后会自动保存在本机。</p>'}
+$('hist').onclick=e=>{const i=e.target.dataset&&e.target.dataset.hist;if(i!==undefined&&hist[i])copyText(hist[i].top.join('\n'),'✅ 已复制历史前 10 名')};
+$('clearHist').onclick=()=>{hist=[];try{localStorage.removeItem('cfip_history')}catch(e){}renderHist();toast('已清空测速历史')};
+async function loadExit(){$('exit').textContent='正在检测…';const urls=['/cdn-cgi/trace','https://www.cloudflare.com/cdn-cgi/trace'];for(const u of urls){try{const r=await fetch(u,{cache:'no-store'});const txt=await r.text();if(txt.indexOf('ip=')<0)continue;const o={};txt.trim().split('\n').forEach(l=>{const i=l.indexOf('=');o[l.slice(0,i)]=l.slice(i+1)});$('exit').textContent='出口 IP：'+(o.ip||'未知')+'　地区：'+(o.loc||'未知')+'　Cloudflare 节点：'+(o.colo||'未知')+'　WARP：'+(o.warp||'未知')+(o.warp==='on'?'（⚠️ WARP 已开启，建议关闭后直连测）':'');return}catch(e){}}$('exit').textContent='未能检测出口信息（可能被代理或网络拦截），请确认已关闭代理后点刷新。'}
+$('refreshExit').onclick=loadExit;
+gen();renderHist();loadExit();
+</script>
+</body>
+</html>
